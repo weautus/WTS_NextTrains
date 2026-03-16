@@ -1,0 +1,462 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Prochains trains Nivelles ↔ Bruxelles</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --surface: #1e293b;
+      --card: #273548;
+      --border: #334155;
+      --accent-a: #38bdf8;
+      --accent-b: #fb923c;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --green: #4ade80;
+      --yellow: #facc15;
+      --red: #f87171;
+      --radius: 12px;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      min-height: 100vh;
+      padding: 24px 16px 48px;
+    }
+
+    header {
+      text-align: center;
+      margin-bottom: 28px;
+    }
+
+    header h1 {
+      font-size: 1.6rem;
+      font-weight: 700;
+      letter-spacing: -0.5px;
+    }
+
+    header p {
+      color: var(--muted);
+      font-size: 0.85rem;
+      margin-top: 4px;
+    }
+
+    .controls {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 28px;
+      flex-wrap: wrap;
+    }
+
+    #last-update {
+      color: var(--muted);
+      font-size: 0.8rem;
+    }
+
+    button#refresh {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: var(--accent-a);
+      color: #0f172a;
+      border: none;
+      border-radius: 8px;
+      padding: 10px 20px;
+      font-size: 0.9rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: opacity 0.15s, transform 0.1s;
+    }
+
+    button#refresh:hover { opacity: 0.85; }
+    button#refresh:active { transform: scale(0.97); }
+    button#refresh:disabled { opacity: 0.5; cursor: not-allowed; }
+
+    button#refresh svg {
+      transition: transform 0.6s ease;
+    }
+
+    button#refresh.loading svg {
+      animation: spin 0.8s linear infinite;
+    }
+
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 20px;
+      max-width: 900px;
+      margin: 0 auto;
+    }
+
+    @media (max-width: 640px) {
+      .grid { grid-template-columns: 1fr; }
+      header h1 { font-size: 1.3rem; }
+    }
+
+    .direction-block {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+    }
+
+    .direction-header {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 14px 16px;
+      font-weight: 700;
+      font-size: 0.95rem;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .dir-a .direction-header { color: var(--accent-a); }
+    .dir-b .direction-header { color: var(--accent-b); }
+
+    .direction-header .route {
+      flex: 1;
+    }
+
+    .direction-header .badge {
+      font-size: 0.7rem;
+      font-weight: 600;
+      padding: 2px 8px;
+      border-radius: 20px;
+      background: var(--border);
+      color: var(--muted);
+    }
+
+    .trains-list {
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .train-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px 14px;
+    }
+
+    .train-card.delayed-low { border-left: 3px solid var(--yellow); }
+    .train-card.delayed-high { border-left: 3px solid var(--red); }
+    .train-card.on-time { border-left: 3px solid var(--green); }
+
+    .train-top {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      margin-bottom: 10px;
+    }
+
+    .train-times {
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+    }
+
+    .time {
+      font-size: 1.3rem;
+      font-weight: 700;
+    }
+
+    .time-label {
+      font-size: 0.7rem;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+
+    .arrow {
+      color: var(--muted);
+      font-size: 0.9rem;
+      margin: 0 2px;
+    }
+
+    .delay-badge {
+      font-size: 0.8rem;
+      font-weight: 700;
+      padding: 3px 9px;
+      border-radius: 20px;
+    }
+
+    .delay-zero { background: rgba(74, 222, 128, 0.15); color: var(--green); }
+    .delay-low  { background: rgba(250, 204, 21, 0.15); color: var(--yellow); }
+    .delay-high { background: rgba(248, 113, 113, 0.15); color: var(--red); }
+
+    .train-meta {
+      display: flex;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+
+    .meta-item {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .meta-label {
+      font-size: 0.65rem;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+    }
+
+    .meta-value {
+      font-size: 0.85rem;
+      font-weight: 600;
+    }
+
+    .skeleton {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px 14px;
+      height: 90px;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .skeleton::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(90deg, transparent 0%, rgba(255,255,255,0.04) 50%, transparent 100%);
+      animation: shimmer 1.2s infinite;
+    }
+
+    @keyframes shimmer {
+      from { transform: translateX(-100%); }
+      to   { transform: translateX(100%); }
+    }
+
+    .error-msg {
+      color: var(--red);
+      font-size: 0.85rem;
+      text-align: center;
+      padding: 20px 12px;
+    }
+
+    .error-msg a {
+      color: var(--accent-a);
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>🚆 Prochains trains Nivelles ↔ Bruxelles</h1>
+  <p>Données en temps réel via <a href="https://irail.be" target="_blank" style="color:var(--accent-a);text-decoration:none">iRail</a> (SNCB)</p>
+</header>
+
+<div class="controls">
+  <button id="refresh">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M21 2v6h-6"/><path d="M3 12a9 9 0 0 1 15-6.7L21 8"/>
+      <path d="M3 22v-6h6"/><path d="M21 12a9 9 0 0 1-15 6.7L3 16"/>
+    </svg>
+    Actualiser
+  </button>
+  <span id="last-update"></span>
+</div>
+
+<div class="grid">
+  <div class="direction-block dir-a">
+    <div class="direction-header">
+      <span class="route">🟦 Nivelles → Bruxelles-Central</span>
+      <span class="badge">3 prochains</span>
+    </div>
+    <div class="trains-list" id="list-niv-bxl">
+      <!-- filled by JS -->
+    </div>
+  </div>
+
+  <div class="direction-block dir-b">
+    <div class="direction-header">
+      <span class="route">🟧 Bruxelles-Central → Nivelles</span>
+      <span class="badge">3 prochains</span>
+    </div>
+    <div class="trains-list" id="list-bxl-niv">
+      <!-- filled by JS -->
+    </div>
+  </div>
+</div>
+
+<script>
+  const STATIONS = {
+    nivelles: 'Nivelles',
+    bruxelles: 'Bruxelles-Central',
+  };
+
+  const IRAIL_BASE = 'https://api.irail.be/connections/';
+
+  function pad(n) { return String(n).padStart(2, '0'); }
+
+  function formatTime(unixTs, delaySeconds) {
+    const d = new Date((parseInt(unixTs) + parseInt(delaySeconds || 0)) * 1000);
+    return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  }
+
+  function formatScheduledTime(unixTs) {
+    const d = new Date(parseInt(unixTs) * 1000);
+    return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  }
+
+  function formatDuration(seconds) {
+    const m = Math.round(parseInt(seconds) / 60);
+    if (m < 60) return `${m} min`;
+    return `${Math.floor(m / 60)}h${pad(m % 60)}`;
+  }
+
+  function delayMinutes(seconds) {
+    return Math.round(parseInt(seconds || 0) / 60);
+  }
+
+  function delayClass(seconds) {
+    const m = delayMinutes(seconds);
+    if (m === 0) return 'delay-zero';
+    if (m <= 5) return 'delay-low';
+    return 'delay-high';
+  }
+
+  function cardBorderClass(depDelay, arrDelay) {
+    const m = Math.max(delayMinutes(depDelay), delayMinutes(arrDelay));
+    if (m === 0) return 'on-time';
+    if (m <= 5) return 'delayed-low';
+    return 'delayed-high';
+  }
+
+  function delayLabel(depDelaySec) {
+    const m = delayMinutes(depDelaySec);
+    if (m === 0) return '<span class="delay-badge delay-zero">À l\'heure</span>';
+    return `<span class="delay-badge ${m <= 5 ? 'delay-low' : 'delay-high'}">+${m} min</span>`;
+  }
+
+  function renderSkeletons(containerId) {
+    const el = document.getElementById(containerId);
+    el.innerHTML = [1, 2, 3].map(() => `<div class="skeleton"></div>`).join('');
+  }
+
+  function renderError(containerId, message) {
+    const el = document.getElementById(containerId);
+    el.innerHTML = `<div class="error-msg">${message}</div>`;
+  }
+
+  function renderTrains(containerId, connections) {
+    const el = document.getElementById(containerId);
+    if (!connections || connections.length === 0) {
+      el.innerHTML = `<div class="error-msg">Aucun train trouvé.</div>`;
+      return;
+    }
+
+    el.innerHTML = connections.slice(0, 3).map(conn => {
+      const dep = conn.departure;
+      const arr = conn.arrival;
+      const depDelaySec = dep.delay || 0;
+      const arrDelaySec = arr.delay || 0;
+      const depScheduled = formatScheduledTime(dep.time);
+      const depReal = formatTime(dep.time, depDelaySec);
+      const arrScheduled = formatScheduledTime(arr.time);
+      const arrReal = formatTime(arr.time, arrDelaySec);
+      const duration = formatDuration(conn.duration);
+      const platform = dep.platforminfo ? dep.platforminfo.name : (dep.platform || '?');
+      const border = cardBorderClass(depDelaySec, arrDelaySec);
+      const depDelayM = delayMinutes(depDelaySec);
+
+      const depDisplay = depDelayM > 0
+        ? `<span class="time">${depReal}</span><span style="font-size:0.75rem;color:var(--muted);text-decoration:line-through;margin-left:4px">${depScheduled}</span>`
+        : `<span class="time">${depScheduled}</span>`;
+
+      const arrDelayM = delayMinutes(arrDelaySec);
+      const arrDisplay = arrDelayM > 0
+        ? `<span class="time">${arrReal}</span><span style="font-size:0.75rem;color:var(--muted);text-decoration:line-through;margin-left:4px">${arrScheduled}</span>`
+        : `<span class="time">${arrScheduled}</span>`;
+
+      return `
+        <div class="train-card ${border}">
+          <div class="train-top">
+            <div class="train-times">
+              <div>${depDisplay}<br><span class="time-label">Départ</span></div>
+              <span class="arrow">→</span>
+              <div>${arrDisplay}<br><span class="time-label">Arrivée</span></div>
+            </div>
+            ${delayLabel(depDelaySec)}
+          </div>
+          <div class="train-meta">
+            <div class="meta-item">
+              <span class="meta-label">Durée</span>
+              <span class="meta-value">${duration}</span>
+            </div>
+            <div class="meta-item">
+              <span class="meta-label">Voie</span>
+              <span class="meta-value">${platform}</span>
+            </div>
+          </div>
+        </div>`;
+    }).join('');
+  }
+
+  async function fetchConnections(from, to) {
+    const now = new Date();
+    const date = `${pad(now.getDate())}${pad(now.getMonth() + 1)}${String(now.getFullYear()).slice(-2)}`;
+    const time = `${pad(now.getHours())}${pad(now.getMinutes())}`;
+    const url = `${IRAIL_BASE}?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}&results=3&format=json&date=${date}&time=${time}&lang=fr`;
+    const resp = await fetch(url);
+    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+    const data = await resp.json();
+    return data.connection || [];
+  }
+
+  async function refresh() {
+    const btn = document.getElementById('refresh');
+    btn.disabled = true;
+    btn.classList.add('loading');
+
+    renderSkeletons('list-niv-bxl');
+    renderSkeletons('list-bxl-niv');
+
+    const [resA, resB] = await Promise.allSettled([
+      fetchConnections(STATIONS.nivelles, STATIONS.bruxelles),
+      fetchConnections(STATIONS.bruxelles, STATIONS.nivelles),
+    ]);
+
+    if (resA.status === 'fulfilled') {
+      renderTrains('list-niv-bxl', resA.value);
+    } else {
+      renderError('list-niv-bxl', `Erreur: ${resA.reason?.message || 'inconnue'}<br><small>L'API iRail est peut-être temporairement indisponible.</small>`);
+    }
+
+    if (resB.status === 'fulfilled') {
+      renderTrains('list-bxl-niv', resB.value);
+    } else {
+      renderError('list-bxl-niv', `Erreur: ${resB.reason?.message || 'inconnue'}<br><small>L'API iRail est peut-être temporairement indisponible.</small>`);
+    }
+
+    const now = new Date();
+    document.getElementById('last-update').textContent =
+      `Mis à jour à ${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`;
+
+    btn.disabled = false;
+    btn.classList.remove('loading');
+  }
+
+  document.getElementById('refresh').addEventListener('click', refresh);
+
+  // Auto-load on page open
+  refresh();
+</script>
+</body>
+</html>
